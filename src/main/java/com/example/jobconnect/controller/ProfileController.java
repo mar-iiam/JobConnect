@@ -1,7 +1,9 @@
 package com.example.jobconnect.controller;
 
-import com.example.jobconnect.dto.*;
-import com.example.jobconnect.services.UserService;
+import com.example.jobconnect.dto.request.UpdateProfileRequest;
+import com.example.jobconnect.dto.response.ApiResponse;
+import com.example.jobconnect.dto.response.UserProfileResponse;
+import com.example.jobconnect.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

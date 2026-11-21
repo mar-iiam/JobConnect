@@ -1,12 +1,13 @@
 package com.example.jobconnect.controller;
 
-import com.example.jobconnect.audit.AuditService;
-import com.example.jobconnect.dto.ApiResponse;
-import com.example.jobconnect.dto.JwtResponse;
-import com.example.jobconnect.dto.LoginRequest;
-import com.example.jobconnect.dto.RegisterRequest;
-import com.example.jobconnect.services.AuthService;
-import com.example.jobconnect.util.JwtUtil;
+import com.example.jobconnect.service.AuditService;
+import com.example.jobconnect.dto.response.ApiResponse;
+import com.example.jobconnect.dto.response.JwtResponse;
+import com.example.jobconnect.dto.request.LoginRequest;
+import com.example.jobconnect.dto.request.RegisterRequest;
+import com.example.jobconnect.service.AuthService;
+import com.example.jobconnect.security.CustomUserDetailsService;
+import com.example.jobconnect.security.JwtUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -104,8 +105,14 @@ public class AuthController {
                 httpRequest.getRemoteAddr()
         );
 
+        // "roles" claim is informational (e.g. for the front-end to show/hide UI);
+        // the server reloads roles from the DB on each request. Strip the internal
+        // ROLE_ prefix so clients see plain names like "EMPLOYER".
         List<String> roles = authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
+                .map(a -> a.startsWith(CustomUserDetailsService.ROLE_PREFIX)
+                        ? a.substring(CustomUserDetailsService.ROLE_PREFIX.length())
+                        : a)
                 .collect(Collectors.toList());
 
         String token = jwtUtil.generateToken(authentication.getName(), roles);

@@ -1,9 +1,11 @@
 package com.example.jobconnect.controller;
 
-import com.example.jobconnect.dto.*;
-import com.example.jobconnect.entity.Job;
-import com.example.jobconnect.entity.JobPageResponse;
-import com.example.jobconnect.services.JobService;
+import com.example.jobconnect.dto.request.CreateJobRequest;
+import com.example.jobconnect.dto.request.UpdateJobRequest;
+import com.example.jobconnect.dto.response.JobResponse;
+import com.example.jobconnect.dto.response.PageResponseDto;
+import com.example.jobconnect.dto.response.JobPageResponse;
+import com.example.jobconnect.service.JobService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -19,8 +21,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
-import java.nio.file.AccessDeniedException;
-import java.util.Map;
 
 @Tag(name = "Jobs", description = "Create, update, delete and search job postings")
 @RestController
@@ -67,8 +67,8 @@ public class JobController {
     public ResponseEntity<JobResponse> updateJob(
             @Parameter(description = "ID of the job to update", example = "1")
             @PathVariable Long jobId,
-            @RequestBody UpdateJobRequest request,
-            Authentication authentication) throws AccessDeniedException {
+            @Valid @RequestBody UpdateJobRequest request,
+            Authentication authentication) {
 
         String username = authentication.getName();
 
@@ -91,7 +91,7 @@ public class JobController {
     public ResponseEntity<Void> deleteJob(
             @Parameter(description = "ID of the job to delete", example = "1")
             @PathVariable Long jobId,
-            Authentication authentication) throws AccessDeniedException {
+            Authentication authentication) {
 
         String username = authentication.getName();
 
@@ -106,13 +106,13 @@ public class JobController {
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Jobs retrieved",
-                    content = @Content(schema = @Schema(implementation = PageResponseDto.class))),
+                    content = @Content(schema = @Schema(implementation = JobPageResponse.class))),
             @ApiResponse(responseCode = "400", description = "Invalid parameter, for example an unknown sort field",
-                    content = @Content(schema = @Schema(example = "{\"error\": \"Invalid sort field\"}"))),
+                    content = @Content(schema = @Schema(implementation = com.example.jobconnect.dto.response.ApiResponse.class))),
             @ApiResponse(responseCode = "401", description = "Missing or invalid token", content = @Content)
     })
     @GetMapping("/search")
-    public ResponseEntity<?> searchJobs(
+    public ResponseEntity<PageResponseDto<JobResponse>> searchJobs(
             @Parameter(description = "Filter by job title (partial match)", example = "Java Developer")
             @RequestParam(required = false) String title,
             @Parameter(description = "Filter by location", example = "Cairo")
@@ -130,17 +130,12 @@ public class JobController {
             @Parameter(description = "Sort direction", schema = @Schema(allowableValues = {"asc", "desc"}))
             @RequestParam(defaultValue = "asc") String direction) {
 
-        try {
-            PageResponseDto<JobResponseDto> result =
-                    jobService.searchJobs(title, location, minSalary, maxSalary,
-                            page, size, sortBy, direction);
+        // Invalid params throw IllegalArgumentException -> GlobalExceptionHandler returns 400 (VALIDATION_004)
+        PageResponseDto<JobResponse> result =
+                jobService.searchJobs(title, location, minSalary, maxSalary,
+                        page, size, sortBy, direction);
 
-            return ResponseEntity.ok(result);
-
-        } catch (IllegalArgumentException ex) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("error", ex.getMessage()));
-        }
+        return ResponseEntity.ok(result);
     }
 
     @Operation(
@@ -148,8 +143,8 @@ public class JobController {
             description = "Returns how many jobs a given employer has posted."
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Jobs retrieved",
-                    content = @Content(schema = @Schema(implementation = JobPageResponse.class))),
+            @ApiResponse(responseCode = "200", description = "Number of jobs posted by the employer",
+                    content = @Content(schema = @Schema(type = "integer", format = "int64", example = "5"))),
             @ApiResponse(responseCode = "401", description = "Missing or invalid token", content = @Content)
     })
     @GetMapping("/employer/{employerId}/count")
