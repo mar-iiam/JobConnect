@@ -1,9 +1,12 @@
 package com.example.jobconnect.service;
 
 import com.example.jobconnect.dto.request.CreateJobRequest;
+import com.example.jobconnect.dto.request.JobSearchCriteria;
 import com.example.jobconnect.dto.request.UpdateJobRequest;
 import com.example.jobconnect.dto.response.JobResponse;
 import com.example.jobconnect.dto.response.PageResponseDto;
+import com.example.jobconnect.event.JobCreatedEvent;
+import com.example.jobconnect.event.JobDeletedEvent;
 import com.example.jobconnect.model.entity.Employer;
 import com.example.jobconnect.model.entity.Job;
 import com.example.jobconnect.exception.JobNotFoundException;
@@ -12,17 +15,11 @@ import com.example.jobconnect.mapper.JobMapper;
 import com.example.jobconnect.repository.jpa.JobRepository;
 import com.example.jobconnect.repository.jpa.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.math.BigDecimal;
-import java.util.Locale;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -31,10 +28,7 @@ public class JobService {
 
     private final JobRepository jobRepository;
     private final UserRepository userRepository;
-    private final AuditService auditService;
-
-    private static final Set<String> ALLOWED_SORT_FIELDS =
-            Set.of("id", "title", "location", "salary");
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public JobResponse createJob(
@@ -47,7 +41,7 @@ public class JobService {
 
         Job savedJob = jobRepository.save(job);
 
-        auditService.logJobCreated(savedJob, username);
+        events.publishEvent(JobCreatedEvent.of(savedJob, username));
 
         return JobMapper.toJobResponse(savedJob);
     }
@@ -63,12 +57,7 @@ public class JobService {
         Job job = jobRepository.findWithEmployerById(jobId)
                 .orElseThrow(() -> new JobNotFoundException(jobId));
 
-        if (job.getEmployer() == null
-                || !job.getEmployer().getId().equals(employer.getId())) {
-            throw new AccessDeniedException(
-                    "You are not allowed to update this job"
-            );
-        }
+        checkOwnership(job, employer, "update");
 
         // Partial update: only change the fields that were sent
         JobMapper.applyUpdate(job, request);
@@ -88,107 +77,28 @@ public class JobService {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new JobNotFoundException(jobId));
 
-        if (job.getEmployer() == null
-                || !job.getEmployer().getId().equals(employer.getId())) {
-            throw new AccessDeniedException(
-                    "You are not allowed to delete this job"
-            );
-        }
+        checkOwnership(job, employer, "delete");
 
         jobRepository.delete(job);
 
-        auditService.logJobDeleted(job, username);
+        events.publishEvent(JobDeletedEvent.of(job, username));
     }
 
-    public PageResponseDto<JobResponse> searchJobs(
-            String title,
-            String location,
-            BigDecimal minSalary,
-            BigDecimal maxSalary,
-            int page,
-            int size,
-            String sortBy,
-            String direction) {
-
-        if (page < 0) {
-            throw new IllegalArgumentException(
-                    "Page must be zero or greater"
-            );
-        }
-
-        if (size < 1 || size > 100) {
-            throw new IllegalArgumentException(
-                    "Page size must be between 1 and 100"
-            );
-        }
-
-        if (minSalary != null && minSalary.signum() < 0) {
-            throw new IllegalArgumentException(
-                    "Minimum salary cannot be negative"
-            );
-        }
-
-        if (maxSalary != null && maxSalary.signum() < 0) {
-            throw new IllegalArgumentException(
-                    "Maximum salary cannot be negative"
-            );
-        }
-
-        if (minSalary != null
-                && maxSalary != null
-                && minSalary.compareTo(maxSalary) > 0) {
-            throw new IllegalArgumentException(
-                    "Minimum salary cannot exceed maximum salary"
-            );
-        }
-
-        title = normalize(title);
-        location = normalize(location);
-
-        String field = sortBy == null || sortBy.isBlank()
-                ? "id"
-                : sortBy.trim().toLowerCase(Locale.ROOT);
-
-        if (!ALLOWED_SORT_FIELDS.contains(field)) {
-            throw new IllegalArgumentException(
-                    "sortBy must be one of: id, title, location, salary"
-            );
-        }
-
-        String order = direction == null || direction.isBlank()
-                ? "asc"
-                : direction.trim().toLowerCase(Locale.ROOT);
-
-        Sort.Direction sortDirection;
-
-        if ("asc".equals(order)) {
-            sortDirection = Sort.Direction.ASC;
-        } else if ("desc".equals(order)) {
-            sortDirection = Sort.Direction.DESC;
-        } else {
-            throw new IllegalArgumentException(
-                    "Direction must be asc or desc"
-            );
-        }
-
-        Pageable pageable = PageRequest.of(
-                page,
-                size,
-                Sort.by(sortDirection, field)
-        );
+    /**
+     * Runs a search. The criteria are already validated and normalized
+     * (see {@link JobSearchCriteria#of}), so this only queries and maps.
+     */
+    public PageResponseDto<JobResponse> searchJobs(JobSearchCriteria criteria) {
 
         Page<Job> jobs = jobRepository.searchJobs(
-                title,
-                location,
-                minSalary,
-                maxSalary,
-                pageable
+                criteria.title(),
+                criteria.location(),
+                criteria.minSalary(),
+                criteria.maxSalary(),
+                criteria.toPageable()
         );
 
-        Page<JobResponse> dtoPage =
-                jobs.map(JobMapper::toJobResponse);
-
-        return PageResponseDto.from(dtoPage);
+        return PageResponseDto.from(jobs.map(JobMapper::toJobResponse));
     }
 
     public Long countJobsByEmployer(Long employerId) {
@@ -215,9 +125,12 @@ public class JobService {
         return employer;
     }
 
-    private String normalize(String value) {
-        return value == null || value.isBlank()
-                ? null
-                : value.trim();
+    private void checkOwnership(Job job, Employer employer, String action) {
+        if (job.getEmployer() == null
+                || !job.getEmployer().getId().equals(employer.getId())) {
+            throw new AccessDeniedException(
+                    "You are not allowed to " + action + " this job"
+            );
+        }
     }
 }

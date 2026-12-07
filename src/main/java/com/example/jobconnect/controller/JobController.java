@@ -1,6 +1,7 @@
 package com.example.jobconnect.controller;
 
 import com.example.jobconnect.dto.request.CreateJobRequest;
+import com.example.jobconnect.dto.request.JobSearchCriteria;
 import com.example.jobconnect.dto.request.UpdateJobRequest;
 import com.example.jobconnect.dto.response.JobResponse;
 import com.example.jobconnect.dto.response.PageResponseDto;
@@ -131,11 +132,10 @@ public class JobController {
             @RequestParam(defaultValue = "asc") String direction) {
 
         // Invalid params throw IllegalArgumentException -> GlobalExceptionHandler returns 400 (VALIDATION_004)
-        PageResponseDto<JobResponse> result =
-                jobService.searchJobs(title, location, minSalary, maxSalary,
-                        page, size, sortBy, direction);
+        JobSearchCriteria criteria = JobSearchCriteria.of(
+                title, location, minSalary, maxSalary, page, size, sortBy, direction);
 
-        return ResponseEntity.ok(result);
+        return ResponseEntity.ok(jobService.searchJobs(criteria));
     }
 
     @Operation(

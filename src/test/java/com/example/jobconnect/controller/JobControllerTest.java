@@ -3,6 +3,7 @@ package com.example.jobconnect.controller;
 import com.example.jobconnect.config.SecurityConfig;
 import com.example.jobconnect.controller.JobController;
 import com.example.jobconnect.dto.request.CreateJobRequest;
+import com.example.jobconnect.dto.request.JobSearchCriteria;
 import com.example.jobconnect.dto.response.JobResponse;
 import com.example.jobconnect.dto.response.PageResponseDto;
 import com.example.jobconnect.dto.request.UpdateJobRequest;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -276,8 +278,9 @@ class JobControllerTest {
             PageResponseDto<JobResponse> page =
                     new PageResponseDto<>(List.of(dto), 1, 5, 6, 2, false, true);
 
-            when(jobService.searchJobs("Java", "Cairo", new BigDecimal("1000"), new BigDecimal("9000"),
-                    1, 5, "salary", "desc")).thenReturn(page);
+            when(jobService.searchJobs(JobSearchCriteria.of("Java", "Cairo",
+                    new BigDecimal("1000"), new BigDecimal("9000"), 1, 5, "salary", "desc")))
+                    .thenReturn(page);
 
             mockMvc.perform(get("/api/jobs/search")
                             .param("title", "Java")
@@ -301,26 +304,39 @@ class JobControllerTest {
         @Test
         @WithMockUser
         void shouldUseDefaults_WhenNoParamsGiven() throws Exception {
-            when(jobService.searchJobs(isNull(), isNull(), isNull(), isNull(), eq(0), eq(10), eq("id"), eq("asc")))
+            JobSearchCriteria defaults = new JobSearchCriteria(
+                    null, null, null, null, 0, 10, "id", Sort.Direction.ASC);
+
+            when(jobService.searchJobs(defaults))
                     .thenReturn(new PageResponseDto<>(List.of(), 0, 10, 0, 0, true, true));
 
             mockMvc.perform(get("/api/jobs/search"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content").isEmpty());
 
-            verify(jobService).searchJobs(null, null, null, null, 0, 10, "id", "asc");
+            verify(jobService).searchJobs(defaults);
         }
 
         @Test
         @WithMockUser
-        void shouldReturn400WithError_WhenServiceRejectsParams() throws Exception {
-            when(jobService.searchJobs(any(), any(), any(), any(), anyInt(), anyInt(), anyString(), anyString()))
-                    .thenThrow(new IllegalArgumentException("sortBy must be one of: id, title, location, salary"));
-
+        void shouldReturn400WithError_WhenParamsInvalid() throws Exception {
             mockMvc.perform(get("/api/jobs/search").param("sortBy", "password"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("VALIDATION_004"))
                     .andExpect(jsonPath("$.message").value("sortBy must be one of: id, title, location, salary"));
+
+            verifyNoInteractions(jobService);
+        }
+
+        @Test
+        @WithMockUser
+        void shouldReturn400_WhenPageSizeTooLarge() throws Exception {
+            mockMvc.perform(get("/api/jobs/search").param("size", "500"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("VALIDATION_004"))
+                    .andExpect(jsonPath("$.message").value("Page size must be between 1 and 100"));
+
+            verifyNoInteractions(jobService);
         }
 
         @Test

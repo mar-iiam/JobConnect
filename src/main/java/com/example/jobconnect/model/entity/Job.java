@@ -6,6 +6,8 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 @Data
@@ -28,7 +30,15 @@ public class Job {
     private BigDecimal salary;
 
     private String location;
+
+    // Stored by name (see V5 migration) so adding or reordering enum values
+    // never changes the meaning of existing rows. VARCHAR rather than a MySQL
+    // ENUM column so a new value needs no schema change.
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "employment_type", length = 20)
     private EmploymentType employmentType;
+
     @ManyToOne
     @JoinColumn(name = "employer_id")
     private Employer employer;

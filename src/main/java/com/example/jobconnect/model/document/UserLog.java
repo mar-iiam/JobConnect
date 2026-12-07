@@ -16,6 +16,9 @@ public class UserLog {
 
     private Long userId;
 
+    private String username;
+
+    /** Only known for some events (e.g. registration); null for login. */
     private String email;
 
     private UserLogAction action;

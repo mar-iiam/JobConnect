@@ -1,6 +1,11 @@
 package com.example.jobconnect.service;
 
+import com.example.jobconnect.event.JobCreatedEvent;
+import com.example.jobconnect.event.JobDeletedEvent;
+import com.example.jobconnect.event.UserLoggedInEvent;
+import com.example.jobconnect.event.UserRegisteredEvent;
 import com.example.jobconnect.model.document.JobLog;
+import com.example.jobconnect.model.document.UserLog;
 import com.example.jobconnect.model.entity.Employer;
 import com.example.jobconnect.model.entity.EmploymentType;
 import com.example.jobconnect.model.entity.Job;
@@ -40,11 +45,13 @@ class AuditServiceTest {
         return job;
     }
 
+    // ---------- job events ----------
+
     @Test
-    void logJobCreated_ShouldSaveCreatedEvent() {
+    void onJobEvent_ShouldSaveCreatedEvent() {
         Instant before = Instant.now();
 
-        auditService.logJobCreated(job(), "employer1");
+        auditService.onJobEvent(JobCreatedEvent.of(job(), "employer1"));
 
         ArgumentCaptor<JobLog> captor = ArgumentCaptor.forClass(JobLog.class);
         verify(jobLogRepository).save(captor.capture());
@@ -60,8 +67,8 @@ class AuditServiceTest {
     }
 
     @Test
-    void logJobDeleted_ShouldSaveDeletedEvent() {
-        auditService.logJobDeleted(job(), "employer1");
+    void onJobEvent_ShouldSaveDeletedEvent() {
+        auditService.onJobEvent(JobDeletedEvent.of(job(), "employer1"));
 
         ArgumentCaptor<JobLog> captor = ArgumentCaptor.forClass(JobLog.class);
         verify(jobLogRepository).save(captor.capture());
@@ -71,11 +78,11 @@ class AuditServiceTest {
     }
 
     @Test
-    void logJob_ShouldHandleJobWithoutEmployer() {
+    void jobEvent_ShouldHandleJobWithoutEmployer() {
         Job job = job();
         job.setEmployer(null);
 
-        auditService.logJobCreated(job, "employer1");
+        auditService.onJobEvent(JobCreatedEvent.of(job, "employer1"));
 
         ArgumentCaptor<JobLog> captor = ArgumentCaptor.forClass(JobLog.class);
         verify(jobLogRepository).save(captor.capture());
@@ -83,18 +90,61 @@ class AuditServiceTest {
     }
 
     @Test
-    void logJob_ShouldNotThrow_WhenMongoFails() {
+    void onJobEvent_ShouldNotThrow_WhenMongoFails() {
         when(jobLogRepository.save(any(JobLog.class)))
                 .thenThrow(new RuntimeException("Mongo is down"));
 
-        assertDoesNotThrow(() -> auditService.logJobCreated(job(), "employer1"));
-        assertDoesNotThrow(() -> auditService.logJobDeleted(job(), "employer1"));
+        assertDoesNotThrow(() -> auditService.onJobEvent(JobCreatedEvent.of(job(), "employer1")));
+        assertDoesNotThrow(() -> auditService.onJobEvent(JobDeletedEvent.of(job(), "employer1")));
     }
 
     @Test
     void jobEvents_ShouldNotTouchUserLogs() {
-        auditService.logJobCreated(job(), "employer1");
+        auditService.onJobEvent(JobCreatedEvent.of(job(), "employer1"));
 
         verifyNoInteractions(userLogRepository);
+    }
+
+    // ---------- user events ----------
+
+    @Test
+    void onUserEvent_ShouldSaveLoginEvent() {
+        auditService.onUserEvent(new UserLoggedInEvent("ahmed", "127.0.0.1"));
+
+        ArgumentCaptor<UserLog> captor = ArgumentCaptor.forClass(UserLog.class);
+        verify(userLogRepository).save(captor.capture());
+
+        UserLog log = captor.getValue();
+        assertEquals(UserLog.UserLogAction.LOGIN, log.getAction());
+        assertEquals("ahmed", log.getUsername());
+        assertNull(log.getEmail());      // the username is no longer stored as an email
+        assertNull(log.getUserId());
+        assertEquals("127.0.0.1", log.getIpAddress());
+        assertNotNull(log.getTimestamp());
+    }
+
+    @Test
+    void onUserEvent_ShouldSaveRegistrationEvent() {
+        auditService.onUserEvent(new UserRegisteredEvent(7L, "ahmed", "ahmed@test.com", "127.0.0.1"));
+
+        ArgumentCaptor<UserLog> captor = ArgumentCaptor.forClass(UserLog.class);
+        verify(userLogRepository).save(captor.capture());
+
+        UserLog log = captor.getValue();
+        assertEquals(UserLog.UserLogAction.REGISTRATION, log.getAction());
+        assertEquals(7L, log.getUserId());
+        assertEquals("ahmed", log.getUsername());
+        assertEquals("ahmed@test.com", log.getEmail());
+        verifyNoInteractions(jobLogRepository);
+    }
+
+    @Test
+    void onUserEvent_ShouldNotThrow_WhenMongoFails() {
+        when(userLogRepository.save(any(UserLog.class)))
+                .thenThrow(new RuntimeException("Mongo is down"));
+
+        assertDoesNotThrow(() -> auditService.onUserEvent(new UserLoggedInEvent("ahmed", "127.0.0.1")));
+        assertDoesNotThrow(() -> auditService.onUserEvent(
+                new UserRegisteredEvent(7L, "ahmed", "ahmed@test.com", "127.0.0.1")));
     }
 }

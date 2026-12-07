@@ -1,20 +1,36 @@
 package com.example.jobconnect.service;
 
-import com.example.jobconnect.dto.response.ApiResponse;
+import com.example.jobconnect.dto.request.LoginRequest;
 import com.example.jobconnect.dto.request.RegisterRequest;
+import com.example.jobconnect.dto.response.JwtResponse;
+import com.example.jobconnect.event.UserLoggedInEvent;
+import com.example.jobconnect.event.UserRegisteredEvent;
 import com.example.jobconnect.exception.ApiException;
-import com.example.jobconnect.model.entity.Employer;
-import com.example.jobconnect.model.entity.JobSeeker;
 import com.example.jobconnect.model.entity.Role;
 import com.example.jobconnect.model.entity.User;
 import com.example.jobconnect.repository.jpa.RoleRepository;
 import com.example.jobconnect.repository.jpa.UserRepository;
+import com.example.jobconnect.security.CustomUserDetailsService;
+import com.example.jobconnect.security.JwtUtil;
+import com.example.jobconnect.service.profile.RoleProfileHandler;
+import com.example.jobconnect.service.profile.RoleProfileHandlers;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 
+/**
+ * Account use cases: registering a user and logging in.
+ * Role-specific rules live in {@link RoleProfileHandler}s, so adding a role
+ * does not change this class.
+ */
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -22,27 +38,35 @@ public class AuthService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
+    private final JwtUtil jwtUtil;
+    private final RoleProfileHandlers profileHandlers;
+    private final ApplicationEventPublisher events;
 
     @Transactional
-    public ApiResponse<Void> register(RegisterRequest request) {
+    public void register(RegisterRequest request, String ipAddress) {
 
-        // 1️⃣ Check duplicate email
+        // Only roles with a profile handler can be self-assigned (never ADMIN)
+        RoleProfileHandler profileHandler = profileHandlers.forRole(request.getRole())
+                .orElseThrow(() -> new ApiException(400,
+                        "Role must be one of: " + profileHandlers.roleNames(), "ROLE_001"));
+
+        // Check the role-specific fields before touching the database
+        profileHandler.validateRegistration(request);
+
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new ApiException(409, "Email already exists", "USER_001");
         }
 
-        // 2️⃣ Check duplicate username
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new ApiException(409, "Username already exists", "USER_002");
         }
 
-        // 3️⃣ Validate role
-        Role role = roleRepository.findByName(request.getRole())
-                .orElseThrow(() ->
-                        new ApiException(400, "Invalid role provided", "ROLE_001")
-                );
+        // A handler without a matching roles row is a deployment error, not a client error (-> 500)
+        Role role = roleRepository.findByName(profileHandler.role())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Role " + profileHandler.role() + " is missing from the roles table"));
 
-        // 4️⃣ Create user
         User user = User.builder()
                 .fullName(request.getFullName())
                 .email(request.getEmail())
@@ -51,44 +75,41 @@ public class AuthService {
                 .build();
 
         user.getRoles().add(role);
+        profileHandler.createProfile(user, request);
 
-        // 5️⃣ Create profile based on role
-        if ("JOB_SEEKER".equals(role.getName())) {
-            JobSeeker jobSeeker = JobSeeker.builder()
-                    .skills(request.getSkills())
-                    .experienceLevel(request.getExperienceLevel())
-                    .user(user)
-                    .build();
-        if(request.getExperienceLevel()==null){
-            throw new ApiException(400, "Experience Level is required", "USER_003");
-        }
-            user.setJobSeeker(jobSeeker);
-        }
-
-
-        if ("EMPLOYER".equals(role.getName())) {
-            Employer employer = Employer.builder()
-                    .companyName(request.getCompanyName())
-                    .companyDescription(request.getCompanyDescription())
-                    .website(request.getWebsite())
-                    .user(user)
-                    .build();
-
-            if(request.getCompanyName()==null){
-                throw new ApiException(400, "Company name is required", "USER_004");
-            }
-            user.setEmployer(employer);
-        }
-
-        // 6️⃣ Save user (cascade saves profile)
+        // Cascade saves the role-specific profile
         userRepository.save(user);
 
-        // 7️⃣ Success response
-        return ApiResponse.<Void>builder()
-                .statusCode(201)
-                .message("User registered successfully")
-                .errorCode(null)
-                .data(null)
-                .build();
+        // save() assigns the generated id to this same instance
+        events.publishEvent(new UserRegisteredEvent(
+                user.getId(), user.getUsername(), user.getEmail(), ipAddress));
+    }
+
+    public JwtResponse login(LoginRequest request, String ipAddress) {
+
+        // Throws BadCredentialsException (-> 401 via GlobalExceptionHandler) on a wrong password
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.username(), request.password())
+        );
+
+        events.publishEvent(new UserLoggedInEvent(request.username(), ipAddress));
+
+        String token = jwtUtil.generateToken(authentication.getName(), roleNames(authentication));
+
+        return new JwtResponse(token);
+    }
+
+    /**
+     * The "roles" claim is informational (e.g. for the front-end to show/hide UI);
+     * the server reloads roles from the DB on each request. Strip the internal
+     * ROLE_ prefix so clients see plain names like "EMPLOYER".
+     */
+    private List<String> roleNames(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .map(a -> a.startsWith(CustomUserDetailsService.ROLE_PREFIX)
+                        ? a.substring(CustomUserDetailsService.ROLE_PREFIX.length())
+                        : a)
+                .toList();
     }
 }

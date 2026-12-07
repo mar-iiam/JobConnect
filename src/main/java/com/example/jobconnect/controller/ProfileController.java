@@ -58,6 +58,8 @@ public class ProfileController {
             Authentication authentication,
             @Valid @RequestBody UpdateProfileRequest request) {
 
-        return userService.updateProfile(authentication.getName(), request);
+        userService.updateProfile(authentication.getName(), request);
+
+        return ApiResponse.success(200, "Profile updated successfully");
     }
 }

@@ -1,6 +1,5 @@
 package com.example.jobconnect.service;
 
-import com.example.jobconnect.dto.response.ApiResponse;
 import com.example.jobconnect.dto.request.UpdateProfileRequest;
 import com.example.jobconnect.dto.response.UserProfileResponse;
 import com.example.jobconnect.model.entity.User;
@@ -18,28 +17,24 @@ import lombok.RequiredArgsConstructor;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final UserMapper userMapper;
 
     public UserProfileResponse getCurrentUserProfile(String username) {
 
         User user = userRepository.findByUsername(username)
                 .orElseThrow(UserNotFoundException::new);
 
-        return UserMapper.toProfileResponse(user);
+        return userMapper.toProfileResponse(user);
     }
 
     @Transactional
-    public ApiResponse<Void> updateProfile(String username, UpdateProfileRequest request) {
+    public void updateProfile(String username, UpdateProfileRequest request) {
 
         User user = userRepository.findByUsername(username)
                 .orElseThrow(UserNotFoundException::new);
 
-        UserMapper.applyUpdate(user, request);
+        userMapper.applyUpdate(user, request);
 
         userRepository.save(user);
-
-        return ApiResponse.<Void>builder()
-                .statusCode(200)
-                .message("Profile updated successfully")
-                .build();
     }
 }

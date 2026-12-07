@@ -29,11 +29,12 @@ public class RegisterRequest {
     @Size(min = 6, max = 100, message = "Password must be at least 6 characters")
     private String password;
 
-    @Schema(description = "Account role", example = "JOB_SEEKER",
-            allowableValues = {"JOB_SEEKER", "EMPLOYER", "ADMIN"})
+    // Allowed values are decided by AuthService (roles with a RoleProfileHandler);
+    // ADMIN can never be self-assigned. The list shown in Swagger is filled in
+    // from the same handlers by SwaggerConfig, so it is not repeated here.
+    @Schema(description = "Account role. Admin accounts cannot be created through registration.",
+            example = "JOB_SEEKER")
     @NotBlank(message = "Role is required")
-    @Pattern(regexp = "JOB_SEEKER|EMPLOYER|ADMIN",
-            message = "Role must be JOB_SEEKER, EMPLOYER, or ADMIN")
     private String role;
 
     // Employer fields

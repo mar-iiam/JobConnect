@@ -25,4 +25,12 @@ public class ApiResponse<T> {
 
     @Schema(description = "Response payload. Empty for endpoints that return no data.", nullable = true)
     private T data;
+
+    /** Success response with no payload, built by controllers. */
+    public static <T> ApiResponse<T> success(int statusCode, String message) {
+        return ApiResponse.<T>builder()
+                .statusCode(statusCode)
+                .message(message)
+                .build();
+    }
 }

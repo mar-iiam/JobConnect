@@ -12,8 +12,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.example.jobconnect.mapper.UserMapper;
+import com.example.jobconnect.service.profile.EmployerProfileHandler;
+import com.example.jobconnect.service.profile.JobSeekerProfileHandler;
+import com.example.jobconnect.service.profile.RoleProfileHandlers;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -25,6 +31,10 @@ class UserServiceTest {
 
     @Mock
     UserRepository userRepository;
+
+    @Spy
+    UserMapper userMapper = new UserMapper(new RoleProfileHandlers(
+            List.of(new JobSeekerProfileHandler(), new EmployerProfileHandler())));
 
     @InjectMocks
     UserService userService;

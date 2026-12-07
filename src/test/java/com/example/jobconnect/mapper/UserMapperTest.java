@@ -6,13 +6,20 @@ import com.example.jobconnect.model.entity.Employer;
 import com.example.jobconnect.model.entity.JobSeeker;
 import com.example.jobconnect.model.entity.Role;
 import com.example.jobconnect.model.entity.User;
+import com.example.jobconnect.service.profile.EmployerProfileHandler;
+import com.example.jobconnect.service.profile.JobSeekerProfileHandler;
+import com.example.jobconnect.service.profile.RoleProfileHandlers;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class UserMapperTest {
+
+    private final UserMapper userMapper = new UserMapper(new RoleProfileHandlers(
+            List.of(new JobSeekerProfileHandler(), new EmployerProfileHandler())));
 
     private User employerUser() {
         User user = User.builder()
@@ -49,12 +56,12 @@ class UserMapperTest {
         assertNotNull(user.getRoles());
         assertTrue(user.getRoles().isEmpty());
         // must not throw now that roles is never null
-        assertTrue(UserMapper.toProfileResponse(user).getRoles().isEmpty());
+        assertTrue(userMapper.toProfileResponse(user).getRoles().isEmpty());
     }
 
     @Test
     void toProfileResponse_mapsEmployerFields_AndLeavesJobSeekerFieldsNull() {
-        UserProfileResponse r = UserMapper.toProfileResponse(employerUser());
+        UserProfileResponse r = userMapper.toProfileResponse(employerUser());
 
         assertEquals("Ahmed Hassan", r.getFullName());
         assertEquals("ahmed@example.com", r.getEmail());
@@ -69,7 +76,7 @@ class UserMapperTest {
 
     @Test
     void toProfileResponse_mapsJobSeekerFields_AndLeavesEmployerFieldsNull() {
-        UserProfileResponse r = UserMapper.toProfileResponse(jobSeekerUser());
+        UserProfileResponse r = userMapper.toProfileResponse(jobSeekerUser());
 
         assertEquals(Set.of("JOB_SEEKER"), r.getRoles());
         assertEquals("Java", r.getSkills());
@@ -87,7 +94,7 @@ class UserMapperTest {
         req.setCompanyName("Acme Inc");
         req.setSkills("ignored for employers");
 
-        UserMapper.applyUpdate(user, req);
+        userMapper.applyUpdate(user, req);
 
         assertEquals("Ahmed H.", user.getFullName());
         assertEquals("ahmed@example.com", user.getEmail());
@@ -103,7 +110,7 @@ class UserMapperTest {
         req.setExperienceLevel("MID");
         req.setCompanyName("ignored for job seekers");
 
-        UserMapper.applyUpdate(user, req);
+        userMapper.applyUpdate(user, req);
 
         assertEquals("MID", user.getJobSeeker().getExperienceLevel());
         assertEquals("Java", user.getJobSeeker().getSkills());

@@ -1,9 +1,12 @@
 package com.example.jobconnect.service;
 
 import com.example.jobconnect.dto.request.CreateJobRequest;
+import com.example.jobconnect.dto.request.JobSearchCriteria;
 import com.example.jobconnect.dto.response.JobResponse;
 import com.example.jobconnect.dto.response.PageResponseDto;
 import com.example.jobconnect.dto.request.UpdateJobRequest;
+import com.example.jobconnect.event.JobCreatedEvent;
+import com.example.jobconnect.event.JobDeletedEvent;
 import com.example.jobconnect.model.entity.Employer;
 import com.example.jobconnect.model.entity.EmploymentType;
 import com.example.jobconnect.model.entity.Job;
@@ -23,6 +26,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -50,7 +54,7 @@ class JobServiceTest {
     UserRepository userRepository;
 
     @Mock
-    AuditService auditService;
+    ApplicationEventPublisher events;
 
     @InjectMocks
     JobService jobService;
@@ -102,7 +106,7 @@ class JobServiceTest {
             ArgumentCaptor<Job> captor = ArgumentCaptor.forClass(Job.class);
             verify(jobRepository).save(captor.capture());
             assertSame(employer, captor.getValue().getEmployer());
-            verify(auditService).logJobCreated(captor.getValue(), "employer1");
+            verify(events).publishEvent(new JobCreatedEvent(100L, "Java Dev", 1L, "employer1"));
 
             assertEquals(100L, response.getId());
             assertEquals("Java Dev", response.getTitle());
@@ -125,7 +129,7 @@ class JobServiceTest {
             assertEquals("USER_404", ex.getErrorCode());
             assertEquals("User not found", ex.getMessage());
             verify(jobRepository, never()).save(any());
-            verifyNoInteractions(auditService);
+            verifyNoInteractions(events);
         }
 
         @Test
@@ -166,7 +170,7 @@ class JobServiceTest {
             assertEquals("Java", response.getSkills());
             assertEquals("Cairo", response.getLocation());
             verify(jobRepository).save(job);
-            verifyNoInteractions(auditService); // updates are not audited
+            verifyNoInteractions(events); // updates are not audited
         }
 
         @Test
@@ -218,7 +222,7 @@ class JobServiceTest {
             jobService.deleteJob(10L, "employer1");
 
             verify(jobRepository).delete(job);
-            verify(auditService).logJobDeleted(job, "employer1");
+            verify(events).publishEvent(new JobDeletedEvent(10L, "Java Dev", 1L, "employer1"));
         }
 
         @Test
@@ -240,7 +244,7 @@ class JobServiceTest {
             assertThrows(AccessDeniedException.class,
                     () -> jobService.deleteJob(10L, "employer1"));
             verify(jobRepository, never()).delete(any());
-            verifyNoInteractions(auditService);
+            verifyNoInteractions(events);
         }
     }
 
@@ -257,7 +261,7 @@ class JobServiceTest {
                     .thenReturn(page);
 
             PageResponseDto<JobResponse> result = jobService.searchJobs(
-                    "  Java  ", "   ", null, null, 0, 10, null, null);
+                    JobSearchCriteria.of("  Java  ", "   ", null, null, 0, 10, null, null));
 
             assertEquals(1, result.getContent().size());
             JobResponse dto = result.getContent().get(0);
@@ -278,8 +282,8 @@ class JobServiceTest {
             when(jobRepository.searchJobs(any(), any(), any(), any(), any(Pageable.class)))
                     .thenReturn(Page.empty());
 
-            jobService.searchJobs(null, null, new BigDecimal("1000"), new BigDecimal("8000"),
-                    2, 5, " Salary ", "DESC");
+            jobService.searchJobs(JobSearchCriteria.of(null, null,
+                    new BigDecimal("1000"), new BigDecimal("8000"), 2, 5, " Salary ", "DESC"));
 
             ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
             verify(jobRepository).searchJobs(isNull(), isNull(),
@@ -290,70 +294,7 @@ class JobServiceTest {
             assertEquals(5, pageable.getPageSize());
             assertEquals(Sort.Direction.DESC, pageable.getSort().getOrderFor("salary").getDirection());
         }
-
-        @Test
-        void shouldDefaultToIdAscending_WhenSortNotGiven() {
-            when(jobRepository.searchJobs(any(), any(), any(), any(), any(Pageable.class)))
-                    .thenReturn(Page.empty());
-
-            jobService.searchJobs(null, null, null, null, 0, 10, "", " ");
-
-            ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-            verify(jobRepository).searchJobs(any(), any(), any(), any(), captor.capture());
-            assertEquals(Sort.Direction.ASC, captor.getValue().getSort().getOrderFor("id").getDirection());
-        }
-
-        @Test
-        void shouldRejectNegativePage() {
-            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                    () -> jobService.searchJobs(null, null, null, null, -1, 10, "id", "asc"));
-            assertEquals("Page must be zero or greater", ex.getMessage());
-        }
-
-        @ParameterizedTest
-        @ValueSource(ints = {0, 101})
-        void shouldRejectInvalidPageSize(int size) {
-            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                    () -> jobService.searchJobs(null, null, null, null, 0, size, "id", "asc"));
-            assertEquals("Page size must be between 1 and 100", ex.getMessage());
-        }
-
-        @Test
-        void shouldRejectNegativeMinSalary() {
-            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                    () -> jobService.searchJobs(null, null, new BigDecimal("-1"), null, 0, 10, "id", "asc"));
-            assertEquals("Minimum salary cannot be negative", ex.getMessage());
-        }
-
-        @Test
-        void shouldRejectNegativeMaxSalary() {
-            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                    () -> jobService.searchJobs(null, null, null, new BigDecimal("-1"), 0, 10, "id", "asc"));
-            assertEquals("Maximum salary cannot be negative", ex.getMessage());
-        }
-
-        @Test
-        void shouldRejectMinSalaryGreaterThanMax() {
-            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                    () -> jobService.searchJobs(null, null, new BigDecimal("9000"), new BigDecimal("1000"),
-                            0, 10, "id", "asc"));
-            assertEquals("Minimum salary cannot exceed maximum salary", ex.getMessage());
-        }
-
-        @Test
-        void shouldRejectUnknownSortField() {
-            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                    () -> jobService.searchJobs(null, null, null, null, 0, 10, "password", "asc"));
-            assertEquals("sortBy must be one of: id, title, location, salary", ex.getMessage());
-        }
-
-        @Test
-        void shouldRejectInvalidDirection() {
-            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                    () -> jobService.searchJobs(null, null, null, null, 0, 10, "id", "sideways"));
-            assertEquals("Direction must be asc or desc", ex.getMessage());
-            verifyNoInteractions(jobRepository);
-        }
+        // Parameter checking and normalization are covered by JobSearchCriteriaTest
     }
 
     // ---------------------------------------------------------------
