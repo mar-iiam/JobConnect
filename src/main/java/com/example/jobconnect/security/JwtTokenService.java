@@ -14,8 +14,9 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
+/** {@link TokenService} backed by HMAC-signed JWTs (jjwt). */
 @Component
-public class JwtUtil {
+public class JwtTokenService implements TokenService {
 
     private final Key key;
     private final long jwtExpirationMs;
@@ -27,13 +28,14 @@ public class JwtUtil {
      *                     Fixed across restarts and instances, so issued tokens stay valid.
      * @param expirationMs token lifetime in milliseconds (jwt.expiration-ms)
      */
-    public JwtUtil(@Value("${jwt.secret}") String secret,
-                   @Value("${jwt.expiration-ms:3600000}") long expirationMs) {
+    public JwtTokenService(@Value("${jwt.secret}") String secret,
+                           @Value("${jwt.expiration-ms:3600000}") long expirationMs) {
         this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
         this.jwtExpirationMs = expirationMs;
         this.parser = Jwts.parserBuilder().setSigningKey(key).build();
     }
 
+    @Override
     public String generateToken(String username, List<String> roles) {
         Date now = new Date();
         return Jwts.builder()
@@ -45,12 +47,8 @@ public class JwtUtil {
                 .compact();
     }
 
-    /**
-     * Parses the token once, verifying signature and expiry in the same step.
-     *
-     * @return the username (subject) if the token is valid, empty if it is
-     *         tampered with, expired, malformed or has no subject
-     */
+    /** Parses the token once, verifying signature and expiry in the same step. */
+    @Override
     public Optional<String> extractValidUsername(String token) {
         try {
             Claims claims = parser.parseClaimsJws(token).getBody();

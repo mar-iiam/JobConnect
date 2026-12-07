@@ -9,7 +9,7 @@ import com.example.jobconnect.model.entity.User;
 import org.springframework.stereotype.Component;
 
 @Component
-public class JobSeekerProfileHandler implements RoleProfileHandler {
+public class JobSeekerProfileHandler implements ProfileRegistration, ProfileMapping {
 
     @Override
     public String role() {

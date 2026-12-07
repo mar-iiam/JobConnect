@@ -9,7 +9,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class JwtUtilTest {
+class JwtTokenServiceTest {
 
     private static final String SECRET = Base64.getEncoder()
             .encodeToString("test-secret-that-is-at-least-32-bytes-long!".getBytes());
@@ -18,7 +18,7 @@ class JwtUtilTest {
 
     @Test
     void validToken_returnsUsername() {
-        JwtUtil jwt = new JwtUtil(SECRET, 60_000);
+        TokenService jwt = new JwtTokenService(SECRET, 60_000);
 
         String token = jwt.generateToken("ahmed", List.of("EMPLOYER"));
 
@@ -27,22 +27,22 @@ class JwtUtilTest {
 
     @Test
     void sameSecret_tokenStillValidAfterRestart() {
-        // simulates a restart / second instance: a new JwtUtil built from the same secret
-        String token = new JwtUtil(SECRET, 60_000).generateToken("ahmed", List.of());
+        // simulates a restart / second instance: a new JwtTokenService built from the same secret
+        String token = new JwtTokenService(SECRET, 60_000).generateToken("ahmed", List.of());
 
-        assertEquals(Optional.of("ahmed"), new JwtUtil(SECRET, 60_000).extractValidUsername(token));
+        assertEquals(Optional.of("ahmed"), new JwtTokenService(SECRET, 60_000).extractValidUsername(token));
     }
 
     @Test
     void tokenSignedWithDifferentSecret_isRejected() {
-        String token = new JwtUtil(OTHER_SECRET, 60_000).generateToken("ahmed", List.of());
+        String token = new JwtTokenService(OTHER_SECRET, 60_000).generateToken("ahmed", List.of());
 
-        assertTrue(new JwtUtil(SECRET, 60_000).extractValidUsername(token).isEmpty());
+        assertTrue(new JwtTokenService(SECRET, 60_000).extractValidUsername(token).isEmpty());
     }
 
     @Test
     void tamperedToken_isRejected() {
-        JwtUtil jwt = new JwtUtil(SECRET, 60_000);
+        TokenService jwt = new JwtTokenService(SECRET, 60_000);
         String token = jwt.generateToken("ahmed", List.of());
         String tampered = token.substring(0, token.length() - 2)
                 + (token.endsWith("AA") ? "BB" : "AA");
@@ -52,7 +52,7 @@ class JwtUtilTest {
 
     @Test
     void expiredToken_isRejected() {
-        JwtUtil jwt = new JwtUtil(SECRET, -1_000); // already expired when issued
+        TokenService jwt = new JwtTokenService(SECRET, -1_000); // already expired when issued
 
         String token = jwt.generateToken("ahmed", List.of());
 
@@ -61,7 +61,7 @@ class JwtUtilTest {
 
     @Test
     void garbageOrEmptyToken_isRejected() {
-        JwtUtil jwt = new JwtUtil(SECRET, 60_000);
+        TokenService jwt = new JwtTokenService(SECRET, 60_000);
 
         assertTrue(jwt.extractValidUsername("not-a-jwt").isEmpty());
         assertTrue(jwt.extractValidUsername("").isEmpty());
@@ -71,6 +71,6 @@ class JwtUtilTest {
     void tooShortSecret_failsFastAtStartup() {
         String weak = Base64.getEncoder().encodeToString("short".getBytes());
 
-        assertThrows(WeakKeyException.class, () -> new JwtUtil(weak, 60_000));
+        assertThrows(WeakKeyException.class, () -> new JwtTokenService(weak, 60_000));
     }
 }

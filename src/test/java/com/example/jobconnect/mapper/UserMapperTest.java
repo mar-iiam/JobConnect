@@ -8,7 +8,7 @@ import com.example.jobconnect.model.entity.Role;
 import com.example.jobconnect.model.entity.User;
 import com.example.jobconnect.service.profile.EmployerProfileHandler;
 import com.example.jobconnect.service.profile.JobSeekerProfileHandler;
-import com.example.jobconnect.service.profile.RoleProfileHandlers;
+import com.example.jobconnect.service.profile.ProfileMapping;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -18,8 +18,28 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class UserMapperTest {
 
-    private final UserMapper userMapper = new UserMapper(new RoleProfileHandlers(
-            List.of(new JobSeekerProfileHandler(), new EmployerProfileHandler())));
+    private final UserMapper userMapper =
+            new UserMapper(List.of(new JobSeekerProfileHandler(), new EmployerProfileHandler()));
+
+    @Test
+    void toProfileResponse_ShouldApplyAnyAdditionalProfileMapping() {
+        // A mapping-only profile (e.g. a future admin profile): shown on /me,
+        // but not a ProfileRegistration, so it can never be self-registered
+        ProfileMapping extra = new ProfileMapping() {
+            @Override
+            public void writeProfile(User user, UserProfileResponse response) {
+                response.setWebsite("from-extra-mapping");
+            }
+
+            @Override
+            public void applyUpdate(User user, UpdateProfileRequest request) {
+            }
+        };
+
+        UserProfileResponse r = new UserMapper(List.of(extra)).toProfileResponse(jobSeekerUser());
+
+        assertEquals("from-extra-mapping", r.getWebsite());
+    }
 
     private User employerUser() {
         User user = User.builder()

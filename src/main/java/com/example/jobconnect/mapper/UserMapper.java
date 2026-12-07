@@ -4,23 +4,23 @@ import com.example.jobconnect.dto.request.UpdateProfileRequest;
 import com.example.jobconnect.dto.response.UserProfileResponse;
 import com.example.jobconnect.model.entity.Role;
 import com.example.jobconnect.model.entity.User;
-import com.example.jobconnect.service.profile.RoleProfileHandler;
-import com.example.jobconnect.service.profile.RoleProfileHandlers;
+import com.example.jobconnect.service.profile.ProfileMapping;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.stream.Collectors;
 
 /**
  * Maps {@link User} to and from the profile DTOs.
- * Handles the common user fields; each {@link RoleProfileHandler} maps its own
+ * Handles the common user fields; each {@link ProfileMapping} maps its own
  * profile's fields, so a new profile type does not change this class.
  */
 @Component
 @RequiredArgsConstructor
 public class UserMapper {
 
-    private final RoleProfileHandlers profileHandlers;
+    private final List<ProfileMapping> profileMappings;
 
     public UserProfileResponse toProfileResponse(User user) {
         UserProfileResponse response = UserProfileResponse.builder()
@@ -32,7 +32,7 @@ public class UserMapper {
                         .collect(Collectors.toSet()))
                 .build();
 
-        profileHandlers.all().forEach(handler -> handler.writeProfile(user, response));
+        profileMappings.forEach(mapping -> mapping.writeProfile(user, response));
 
         return response;
     }
@@ -49,6 +49,6 @@ public class UserMapper {
             user.setEmail(request.getEmail());
         }
 
-        profileHandlers.all().forEach(handler -> handler.applyUpdate(user, request));
+        profileMappings.forEach(mapping -> mapping.applyUpdate(user, request));
     }
 }

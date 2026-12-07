@@ -1,11 +1,18 @@
 package com.example.jobconnect.repository.mongo;
 
 import com.example.jobconnect.model.document.JobLog;
-import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.repository.Repository;
 
 import java.util.List;
 
-public interface JobLogRepository extends MongoRepository<JobLog, String> {
+/**
+ * Append-only audit log: only the operations callers need are exposed.
+ * Extends the marker Repository (not MongoRepository) on purpose, so audit
+ * entries cannot be updated or deleted through this interface.
+ */
+public interface JobLogRepository extends Repository<JobLog, String> {
+
+    JobLog save(JobLog log);
 
     List<JobLog> findByJobIdOrderByTimestampDesc(Long jobId);
 

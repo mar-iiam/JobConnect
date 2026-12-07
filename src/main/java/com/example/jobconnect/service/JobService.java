@@ -9,6 +9,7 @@ import com.example.jobconnect.event.JobCreatedEvent;
 import com.example.jobconnect.event.JobDeletedEvent;
 import com.example.jobconnect.model.entity.Employer;
 import com.example.jobconnect.model.entity.Job;
+import com.example.jobconnect.exception.ForbiddenException;
 import com.example.jobconnect.exception.JobNotFoundException;
 import com.example.jobconnect.exception.UserNotFoundException;
 import com.example.jobconnect.mapper.JobMapper;
@@ -17,7 +18,7 @@ import com.example.jobconnect.repository.jpa.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
-import org.springframework.security.access.AccessDeniedException;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -119,7 +120,7 @@ public class JobService {
                 .getEmployer();
 
         if (employer == null) {
-            throw new AccessDeniedException("Only employers can manage jobs");
+            throw new ForbiddenException("Only employers can manage jobs");
         }
 
         return employer;
@@ -128,7 +129,7 @@ public class JobService {
     private void checkOwnership(Job job, Employer employer, String action) {
         if (job.getEmployer() == null
                 || !job.getEmployer().getId().equals(employer.getId())) {
-            throw new AccessDeniedException(
+            throw new ForbiddenException(
                     "You are not allowed to " + action + " this job"
             );
         }

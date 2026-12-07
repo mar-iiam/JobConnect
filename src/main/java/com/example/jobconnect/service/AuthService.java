@@ -10,10 +10,10 @@ import com.example.jobconnect.model.entity.Role;
 import com.example.jobconnect.model.entity.User;
 import com.example.jobconnect.repository.jpa.RoleRepository;
 import com.example.jobconnect.repository.jpa.UserRepository;
-import com.example.jobconnect.security.CustomUserDetailsService;
-import com.example.jobconnect.security.JwtUtil;
-import com.example.jobconnect.service.profile.RoleProfileHandler;
-import com.example.jobconnect.service.profile.RoleProfileHandlers;
+import com.example.jobconnect.security.SecurityRoles;
+import com.example.jobconnect.security.TokenService;
+import com.example.jobconnect.service.profile.ProfileRegistration;
+import com.example.jobconnect.service.profile.ProfileRegistrations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -28,7 +28,7 @@ import java.util.List;
 
 /**
  * Account use cases: registering a user and logging in.
- * Role-specific rules live in {@link RoleProfileHandler}s, so adding a role
+ * Role-specific rules live in {@link ProfileRegistration}s, so adding a role
  * does not change this class.
  */
 @Service
@@ -39,20 +39,20 @@ public class AuthService {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
-    private final JwtUtil jwtUtil;
-    private final RoleProfileHandlers profileHandlers;
+    private final TokenService tokenService;
+    private final ProfileRegistrations profileRegistrations;
     private final ApplicationEventPublisher events;
 
     @Transactional
     public void register(RegisterRequest request, String ipAddress) {
 
-        // Only roles with a profile handler can be self-assigned (never ADMIN)
-        RoleProfileHandler profileHandler = profileHandlers.forRole(request.getRole())
+        // Only roles with a ProfileRegistration can be self-assigned (never ADMIN)
+        ProfileRegistration registration = profileRegistrations.forRole(request.getRole())
                 .orElseThrow(() -> new ApiException(400,
-                        "Role must be one of: " + profileHandlers.roleNames(), "ROLE_001"));
+                        "Role must be one of: " + profileRegistrations.roleNames(), "ROLE_001"));
 
         // Check the role-specific fields before touching the database
-        profileHandler.validateRegistration(request);
+        registration.validateRegistration(request);
 
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new ApiException(409, "Email already exists", "USER_001");
@@ -62,10 +62,10 @@ public class AuthService {
             throw new ApiException(409, "Username already exists", "USER_002");
         }
 
-        // A handler without a matching roles row is a deployment error, not a client error (-> 500)
-        Role role = roleRepository.findByName(profileHandler.role())
+        // A registration without a matching roles row is a deployment error, not a client error (-> 500)
+        Role role = roleRepository.findByName(registration.role())
                 .orElseThrow(() -> new IllegalStateException(
-                        "Role " + profileHandler.role() + " is missing from the roles table"));
+                        "Role " + registration.role() + " is missing from the roles table"));
 
         User user = User.builder()
                 .fullName(request.getFullName())
@@ -75,7 +75,7 @@ public class AuthService {
                 .build();
 
         user.getRoles().add(role);
-        profileHandler.createProfile(user, request);
+        registration.createProfile(user, request);
 
         // Cascade saves the role-specific profile
         userRepository.save(user);
@@ -94,7 +94,7 @@ public class AuthService {
 
         events.publishEvent(new UserLoggedInEvent(request.username(), ipAddress));
 
-        String token = jwtUtil.generateToken(authentication.getName(), roleNames(authentication));
+        String token = tokenService.generateToken(authentication.getName(), roleNames(authentication));
 
         return new JwtResponse(token);
     }
@@ -107,9 +107,7 @@ public class AuthService {
     private List<String> roleNames(Authentication authentication) {
         return authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .map(a -> a.startsWith(CustomUserDetailsService.ROLE_PREFIX)
-                        ? a.substring(CustomUserDetailsService.ROLE_PREFIX.length())
-                        : a)
+                .map(SecurityRoles::toRoleName)
                 .toList();
     }
 }

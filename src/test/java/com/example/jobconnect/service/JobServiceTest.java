@@ -32,7 +32,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.security.access.AccessDeniedException;
+import com.example.jobconnect.exception.ForbiddenException;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -133,11 +133,11 @@ class JobServiceTest {
         }
 
         @Test
-        void shouldThrowAccessDenied_WhenUserIsNotEmployer() {
+        void shouldThrowForbidden_WhenUserIsNotEmployer() {
             User seeker = User.builder().username("seeker").build();
             when(userRepository.findByUsername("seeker")).thenReturn(Optional.of(seeker));
 
-            assertThrows(AccessDeniedException.class,
+            assertThrows(ForbiddenException.class,
                     () -> jobService.createJob(request(), "seeker"));
             verify(jobRepository, never()).save(any());
         }
@@ -188,22 +188,22 @@ class JobServiceTest {
         }
 
         @Test
-        void shouldThrowAccessDenied_WhenEmployerDoesNotOwnJob() {
+        void shouldThrowForbidden_WhenEmployerDoesNotOwnJob() {
             Employer other = Employer.builder().id(2L).build();
             when(userRepository.findByUsername("employer1")).thenReturn(Optional.of(employerUser));
             when(jobRepository.findWithEmployerById(10L)).thenReturn(Optional.of(existingJob(other)));
 
-            assertThrows(AccessDeniedException.class,
+            assertThrows(ForbiddenException.class,
                     () -> jobService.updateJob(10L, new UpdateJobRequest(), "employer1"));
             verify(jobRepository, never()).save(any());
         }
 
         @Test
-        void shouldThrowAccessDenied_WhenJobHasNoEmployer() {
+        void shouldThrowForbidden_WhenJobHasNoEmployer() {
             when(userRepository.findByUsername("employer1")).thenReturn(Optional.of(employerUser));
             when(jobRepository.findWithEmployerById(10L)).thenReturn(Optional.of(existingJob(null)));
 
-            assertThrows(AccessDeniedException.class,
+            assertThrows(ForbiddenException.class,
                     () -> jobService.updateJob(10L, new UpdateJobRequest(), "employer1"));
         }
     }
@@ -236,12 +236,12 @@ class JobServiceTest {
         }
 
         @Test
-        void shouldThrowAccessDenied_WhenEmployerDoesNotOwnJob() {
+        void shouldThrowForbidden_WhenEmployerDoesNotOwnJob() {
             Employer other = Employer.builder().id(2L).build();
             when(userRepository.findByUsername("employer1")).thenReturn(Optional.of(employerUser));
             when(jobRepository.findById(10L)).thenReturn(Optional.of(existingJob(other)));
 
-            assertThrows(AccessDeniedException.class,
+            assertThrows(ForbiddenException.class,
                     () -> jobService.deleteJob(10L, "employer1"));
             verify(jobRepository, never()).delete(any());
             verifyNoInteractions(events);

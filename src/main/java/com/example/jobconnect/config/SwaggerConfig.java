@@ -1,6 +1,6 @@
 package com.example.jobconnect.config;
 
-import com.example.jobconnect.service.profile.RoleProfileHandlers;
+import com.example.jobconnect.service.profile.ProfileRegistrations;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -47,11 +47,11 @@ public class SwaggerConfig {
 
     /**
      * Lists the roles allowed at registration in the RegisterRequest.role schema.
-     * The values come from the RoleProfileHandler beans (the same source AuthService
+     * The values come from the ProfileRegistration beans (the same source AuthService
      * uses to accept or reject a role), so the docs can never drift from the code.
      */
     @Bean
-    public OpenApiCustomizer registrationRolesCustomizer(RoleProfileHandlers profileHandlers) {
+    public OpenApiCustomizer registrationRolesCustomizer(ProfileRegistrations profileRegistrations) {
         return openApi -> {
             if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) {
                 return;
@@ -63,7 +63,7 @@ public class SwaggerConfig {
             @SuppressWarnings("unchecked")
             Schema<String> role = (Schema<String>) registerRequest.getProperties().get(ROLE_PROPERTY);
             if (role != null) {
-                role.setEnum(new ArrayList<>(profileHandlers.roles()));
+                role.setEnum(new ArrayList<>(profileRegistrations.roles()));
             }
         };
     }

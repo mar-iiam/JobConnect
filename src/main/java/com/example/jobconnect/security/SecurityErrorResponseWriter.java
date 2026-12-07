@@ -14,27 +14,31 @@ import java.nio.charset.StandardCharsets;
  * Writes security-filter errors in the same ApiResponse JSON format that
  * GlobalExceptionHandler uses. Needed because exceptions raised inside the
  * filter chain never reach @RestControllerAdvice.
+ *
+ * Uses the application's ObjectMapper (injected), so security errors are
+ * serialized with the same settings as every other response.
  */
-public final class SecurityErrorResponseWriter {
+public class SecurityErrorResponseWriter {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
-    private SecurityErrorResponseWriter() {
+    public SecurityErrorResponseWriter(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
     }
 
     /** No token, malformed/expired token, or token for a user that no longer exists -> 401. */
-    public static AuthenticationEntryPoint authenticationEntryPoint() {
+    public AuthenticationEntryPoint authenticationEntryPoint() {
         return (request, response, ex) ->
                 write(response, 401, "Authentication required: missing or invalid token", "AUTH_005");
     }
 
     /** Authenticated, but URL-level rules forbid this request -> 403. */
-    public static AccessDeniedHandler accessDeniedHandler() {
+    public AccessDeniedHandler accessDeniedHandler() {
         return (request, response, ex) ->
                 write(response, 403, "You do not have permission to access this resource", "AUTH_003");
     }
 
-    private static void write(HttpServletResponse response, int status, String message, String errorCode)
+    private void write(HttpServletResponse response, int status, String message, String errorCode)
             throws IOException {
         ApiResponse<Object> body = ApiResponse.builder()
                 .statusCode(status)
@@ -46,6 +50,6 @@ public final class SecurityErrorResponseWriter {
         response.setStatus(status);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        MAPPER.writeValue(response.getOutputStream(), body);
+        objectMapper.writeValue(response.getOutputStream(), body);
     }
 }

@@ -2,9 +2,9 @@ package com.example.jobconnect.controller;
 
 import com.example.jobconnect.controller.ProfileController;
 import com.example.jobconnect.dto.response.UserProfileResponse;
-import com.example.jobconnect.security.CustomUserDetailsService;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import com.example.jobconnect.service.UserService;
-import com.example.jobconnect.security.JwtUtil;
+import com.example.jobconnect.security.TokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -25,11 +25,11 @@ class ProfileControllerTest {
     @Autowired
     private MockMvc mockMvc;
     @MockitoBean
-    private JwtUtil jwtUtil;
+    private TokenService tokenService;
     @MockitoBean
     private UserService userService;
     @MockitoBean
-    private CustomUserDetailsService customUserDetailsService;
+    private UserDetailsService userDetailsService;
 
     @Test
     @WithMockUser(username = "john_doe", roles = "USER")

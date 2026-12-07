@@ -9,9 +9,9 @@ import com.example.jobconnect.dto.response.PageResponseDto;
 import com.example.jobconnect.dto.request.UpdateJobRequest;
 import com.example.jobconnect.model.entity.EmploymentType;
 import com.example.jobconnect.exception.JobNotFoundException;
-import com.example.jobconnect.security.CustomUserDetailsService;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import com.example.jobconnect.service.JobService;
-import com.example.jobconnect.security.JwtUtil;
+import com.example.jobconnect.security.TokenService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -21,7 +21,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
-import org.springframework.security.access.AccessDeniedException;
+import com.example.jobconnect.exception.ForbiddenException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -57,10 +57,10 @@ class JobControllerTest {
 
     // needed by the real JwtAuthenticationFilter
     @MockitoBean
-    JwtUtil jwtUtil;
+    TokenService tokenService;
 
     @MockitoBean
-    CustomUserDetailsService customUserDetailsService;
+    UserDetailsService userDetailsService;
 
     private static final String EMPLOYER = "employer1";
 
@@ -149,7 +149,7 @@ class JobControllerTest {
         @WithMockUser(username = "seeker")
         void shouldReturn403_WhenServiceDeniesAccess() throws Exception {
             when(jobService.createJob(any(), eq("seeker")))
-                    .thenThrow(new AccessDeniedException("Only employers can manage jobs"));
+                    .thenThrow(new ForbiddenException("Only employers can manage jobs"));
 
             mockMvc.perform(post("/api/jobs")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -207,7 +207,7 @@ class JobControllerTest {
         @WithMockUser(username = EMPLOYER)
         void shouldReturn403_WhenNotOwner() throws Exception {
             when(jobService.updateJob(eq(1L), any(), eq(EMPLOYER)))
-                    .thenThrow(new AccessDeniedException("You are not allowed to update this job"));
+                    .thenThrow(new ForbiddenException("You are not allowed to update this job"));
 
             mockMvc.perform(put("/api/jobs/1")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -257,7 +257,7 @@ class JobControllerTest {
         @Test
         @WithMockUser(username = EMPLOYER)
         void shouldReturn403_WhenNotOwner() throws Exception {
-            doThrow(new AccessDeniedException("nope")).when(jobService).deleteJob(1L, EMPLOYER);
+            doThrow(new ForbiddenException("nope")).when(jobService).deleteJob(1L, EMPLOYER);
 
             mockMvc.perform(delete("/api/jobs/1"))
                     .andExpect(status().isForbidden());

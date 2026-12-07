@@ -29,7 +29,7 @@ public class RegisterRequest {
     @Size(min = 6, max = 100, message = "Password must be at least 6 characters")
     private String password;
 
-    // Allowed values are decided by AuthService (roles with a RoleProfileHandler);
+    // Allowed values are decided by AuthService (roles with a ProfileRegistration);
     // ADMIN can never be self-assigned. The list shown in Swagger is filled in
     // from the same handlers by SwaggerConfig, so it is not repeated here.
     @Schema(description = "Account role. Admin accounts cannot be created through registration.",

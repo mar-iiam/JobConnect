@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Generates the real OpenAPI document (test profile, full context) and checks that
- * the registration role list comes from the RoleProfileHandler beans.
+ * the registration role list comes from the ProfileRegistration beans.
  */
 @AutoConfigureMockMvc
 class SwaggerConfigTest extends BaseTest {

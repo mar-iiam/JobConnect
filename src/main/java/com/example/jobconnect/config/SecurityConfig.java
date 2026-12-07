@@ -2,6 +2,7 @@ package com.example.jobconnect.config;
 
 import com.example.jobconnect.security.JwtAuthenticationFilter;
 import com.example.jobconnect.security.SecurityErrorResponseWriter;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,9 +20,11 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final SecurityErrorResponseWriter errorResponseWriter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, ObjectMapper objectMapper) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.errorResponseWriter = new SecurityErrorResponseWriter(objectMapper);
     }
 
     @Bean
@@ -61,8 +64,8 @@ public class SecurityConfig {
                 )
                 // Return ApiResponse JSON (401/403) instead of Spring's default empty 403
                 .exceptionHandling(e -> e
-                        .authenticationEntryPoint(SecurityErrorResponseWriter.authenticationEntryPoint())
-                        .accessDeniedHandler(SecurityErrorResponseWriter.accessDeniedHandler())
+                        .authenticationEntryPoint(errorResponseWriter.authenticationEntryPoint())
+                        .accessDeniedHandler(errorResponseWriter.accessDeniedHandler())
                 )
                 // Authenticate from the JWT before Spring's own login filter runs
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

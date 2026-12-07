@@ -10,8 +10,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
-    public static final String ROLE_PREFIX = "ROLE_";
-
     private final UserRepository userRepository;
 
     public CustomUserDetailsService(UserRepository userRepository) {
@@ -29,7 +27,7 @@ public class CustomUserDetailsService implements UserDetailsService {
         // Spring's hasRole("EMPLOYER") checks for the authority "ROLE_EMPLOYER",
         // so add the prefix here (DB role names stay plain: EMPLOYER, JOB_SEEKER, ADMIN)
         var authorities = user.getRoles().stream()
-                .map(role -> new SimpleGrantedAuthority(ROLE_PREFIX + role.getName()))
+                .map(role -> new SimpleGrantedAuthority(SecurityRoles.toAuthority(role.getName())))
                 .toList();
 
         return new org.springframework.security.core.userdetails.User(

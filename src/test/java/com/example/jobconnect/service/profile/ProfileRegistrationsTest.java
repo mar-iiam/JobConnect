@@ -6,9 +6,9 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class RoleProfileHandlersTest {
+class ProfileRegistrationsTest {
 
-    private final RoleProfileHandlers handlers = new RoleProfileHandlers(
+    private final ProfileRegistrations handlers = new ProfileRegistrations(
             List.of(new JobSeekerProfileHandler(), new EmployerProfileHandler()));
 
     @Test
@@ -34,8 +34,8 @@ class RoleProfileHandlersTest {
     }
 
     @Test
-    void constructor_ShouldRejectTwoHandlersForSameRole() {
-        assertThrows(IllegalStateException.class, () -> new RoleProfileHandlers(
+    void constructor_ShouldRejectTwoRegistrationsForSameRole() {
+        assertThrows(IllegalStateException.class, () -> new ProfileRegistrations(
                 List.of(new EmployerProfileHandler(), new EmployerProfileHandler())));
     }
 }

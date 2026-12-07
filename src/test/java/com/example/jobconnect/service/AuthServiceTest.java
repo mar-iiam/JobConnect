@@ -10,10 +10,10 @@ import com.example.jobconnect.model.entity.Role;
 import com.example.jobconnect.model.entity.User;
 import com.example.jobconnect.repository.jpa.RoleRepository;
 import com.example.jobconnect.repository.jpa.UserRepository;
-import com.example.jobconnect.security.JwtUtil;
+import com.example.jobconnect.security.TokenService;
 import com.example.jobconnect.service.profile.EmployerProfileHandler;
 import com.example.jobconnect.service.profile.JobSeekerProfileHandler;
-import com.example.jobconnect.service.profile.RoleProfileHandlers;
+import com.example.jobconnect.service.profile.ProfileRegistrations;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,14 +55,14 @@ class AuthServiceTest {
     AuthenticationManager authenticationManager;
 
     @Mock
-    JwtUtil jwtUtil;
+    TokenService tokenService;
 
     @Mock
     ApplicationEventPublisher events;
 
-    // Real handlers: the role rules are part of what is being tested
+    // Real registrations: the role rules are part of what is being tested
     @Spy
-    RoleProfileHandlers profileHandlers = new RoleProfileHandlers(
+    ProfileRegistrations profileRegistrations = new ProfileRegistrations(
             List.of(new JobSeekerProfileHandler(), new EmployerProfileHandler()));
 
     @InjectMocks
@@ -212,7 +212,7 @@ class AuthServiceTest {
                 "ahmed", null, List.of(new SimpleGrantedAuthority("ROLE_EMPLOYER")));
 
         when(authenticationManager.authenticate(any())).thenReturn(authentication);
-        when(jwtUtil.generateToken("ahmed", List.of("EMPLOYER"))).thenReturn("jwt-token");
+        when(tokenService.generateToken("ahmed", List.of("EMPLOYER"))).thenReturn("jwt-token");
 
         JwtResponse response = authService.login(new LoginRequest("ahmed", "123456"), IP);
 
@@ -228,7 +228,7 @@ class AuthServiceTest {
         assertThrows(BadCredentialsException.class,
                 () -> authService.login(new LoginRequest("ahmed", "wrong"), IP));
 
-        verify(jwtUtil, never()).generateToken(anyString(), any());
+        verify(tokenService, never()).generateToken(anyString(), any());
         verifyNoInteractions(events);
     }
 }
